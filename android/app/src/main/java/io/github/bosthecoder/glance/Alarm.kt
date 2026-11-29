@@ -8,7 +8,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.Ringtone
@@ -101,7 +104,7 @@ object Alarms {
         channels(ctx)
         val n = NotificationCompat.Builder(ctx, a.level)
             // Its own icon and violet, plus who sent it in the header, so it never looks like a calendar alert.
-            .setSmallIcon(R.drawable.ic_alarm).setColor(VIOLET).setSubText(a.from.ifEmpty { null })
+            .setSmallIcon(R.drawable.ic_alarm).setColor(VIOLET).setSubText(a.from.ifEmpty { null }).setLargeIcon(badge(ctx))
             .setContentTitle(a.title).setContentText(a.body).setStyle(NotificationCompat.BigTextStyle().bigText(a.body))
             .setAutoCancel(true)
         if (a.open.isNotEmpty()) n.setContentIntent(PendingIntent.getActivity(ctx, a.id.hashCode(),
@@ -119,6 +122,16 @@ object Alarms {
         // Urgent keeps sounding (the channel's sound and buzz, through Do Not Disturb) until it's tapped or swiped away.
         val built = n.build().apply { if (a.level == "urgent") flags = flags or Notification.FLAG_INSISTENT }
         try { NotificationManagerCompat.from(ctx).notify("alarm", a.id.hashCode(), built) } catch (_: SecurityException) {}
+    }
+
+    /** A violet disc with the chat bubble. Samsung's shade shows this in place of the app icon (and ignores the small icon and tint). */
+    private fun badge(ctx: Context): Bitmap {
+        val px = 192
+        return Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888).also { b ->
+            val c = Canvas(b)
+            c.drawCircle(px / 2f, px / 2f, px / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = VIOLET })
+            ctx.getDrawable(R.drawable.ic_alarm)!!.apply { setBounds(px / 4, px / 4, px * 3 / 4, px * 3 / 4); draw(c) }
+        }
     }
 
     /**
