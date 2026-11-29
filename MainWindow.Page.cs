@@ -185,7 +185,7 @@ public partial class MainWindow
     StackPanel AlarmBody(Alarm a)
     {
         var p = new StackPanel { Width = 560, Margin = new(30, 28, 30, 28) };
-        var head = (a.Level == "critical" ? "⏰  ALARM" : "⚠  URGENT") + (pages.Count > 1 ? $"  ·  1 OF {pages.Count}" : "");
+        var head = (a.Level == "critical" ? "⏰  ALARM" : "⚠  URGENT") + (a.From != "" ? $"  ·  {a.From.ToUpperInvariant()}" : "") + (pages.Count > 1 ? $"  ·  1 OF {pages.Count}" : "");
         p.Children.Add(new TextBlock { Text = head, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Accent(false, a)) });
         p.Children.Add(new TextBlock { Text = a.Title, FontSize = 36, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, MaxHeight = 100, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 8, 0, 4) });
         if (a.Body != "") p.Children.Add(new TextBlock { Text = a.Body, FontSize = 18, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, MaxHeight = 160, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 0, 0, 18) });

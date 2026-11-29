@@ -39,7 +39,7 @@ import java.net.URL
  * An alarm another app raised (docs/android.md, "Alarms from other apps"). [level]: needs, urgent or critical.
  * The companion is pure (no Android), so AlarmTest runs on the JVM. Windows' Alarm record must match it.
  */
-data class Alarm(val id: String, val level: String, val title: String, val body: String, val open: String) {
+data class Alarm(val id: String, val level: String, val title: String, val body: String, val open: String, val from: String = "") {
     companion object {
         private val LEVELS = listOf("needs", "urgent", "critical")
 
@@ -51,7 +51,8 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
         fun parse(json: String): Alarm? = runCatching {
             JSONObject(json).run {
                 val open = optString("open")
-                Alarm(optString("id"), optString("level"), optString("title"), optString("body"), if (open.startsWith("https://")) open else "")
+                Alarm(optString("id"), optString("level"), optString("title"), optString("body"), if (open.startsWith("https://")) open else "",
+                    optString("from").take(24))
             }
         }.getOrNull()?.takeIf { it.id.isNotEmpty() && it.level in LEVELS }
 
@@ -66,6 +67,7 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
  * alarm fires, so a fake one can't.
  */
 object Alarms {
+    private const val VIOLET = 0xFF8B5CF6.toInt()
     private val main = Handler(Looper.getMainLooper())
 
     fun listen(ctx: Context): () -> Unit {
@@ -98,7 +100,8 @@ object Alarms {
         if (a.level != "critical" && System.currentTimeMillis() < Prefs(ctx).pausedUntil) return   // Pause never mutes critical
         channels(ctx)
         val n = NotificationCompat.Builder(ctx, a.level)
-            .setSmallIcon(R.drawable.ic_notif)
+            // Its own icon and violet, plus who sent it in the header, so it never looks like a calendar alert.
+            .setSmallIcon(R.drawable.ic_alarm).setColor(VIOLET).setSubText(a.from.ifEmpty { null })
             .setContentTitle(a.title).setContentText(a.body).setStyle(NotificationCompat.BigTextStyle().bigText(a.body))
             .setAutoCancel(true)
         if (a.open.isNotEmpty()) n.setContentIntent(PendingIntent.getActivity(ctx, a.id.hashCode(),
@@ -147,7 +150,7 @@ object Alarms {
 class AlarmScreen : Activity() {
     companion object {
         fun intent(ctx: Context, a: Alarm) = Intent(ctx, AlarmScreen::class.java)
-            .putExtra("id", a.id).putExtra("level", a.level).putExtra("title", a.title).putExtra("body", a.body).putExtra("open", a.open)
+            .putExtra("id", a.id).putExtra("level", a.level).putExtra("title", a.title).putExtra("body", a.body).putExtra("open", a.open).putExtra("from", a.from)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Main thread only. */
@@ -208,7 +211,8 @@ class AlarmScreen : Activity() {
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(if (critical) 0xFF7A0E14.toInt() else 0xFF0E0E10.toInt()); setPadding(dp(28), dp(48), dp(28), dp(48))
-            addView(text((if (critical) "⏰  ALARM" else "⚠  URGENT") + if (queue.size > 1) "  ·  1 OF ${queue.size}" else "", 16f,
+            addView(text((if (critical) "⏰  ALARM" else "⚠  URGENT") +
+                (i.getStringExtra("from")?.takeIf { it.isNotEmpty() }?.let { "  ·  ${it.uppercase()}" } ?: "") + if (queue.size > 1) "  ·  1 OF ${queue.size}" else "", 16f,
                 if (critical) 0xFFFF8A8A.toInt() else AMBER, bold = true).apply { letterSpacing = 0.1f })
             addView(text(i.getStringExtra("title") ?: "", 40f, Color.WHITE, bold = true).apply { maxLines = 4; setPadding(0, dp(12), 0, dp(8)) })
             addView(text(i.getStringExtra("body") ?: "", 20f, 0xCCFFFFFF.toInt()).apply { maxLines = 8; setPadding(0, 0, 0, dp(36)) })

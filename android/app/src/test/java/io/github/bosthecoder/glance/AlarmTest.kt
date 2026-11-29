@@ -24,6 +24,7 @@ class AlarmTest {
         assertEquals(Alarm("a1", "critical", "T", "B", "https://x.ts.net/t/1"),
             Alarm.parse("""{"id":"a1","level":"critical","title":"T","body":"B","open":"https://x.ts.net/t/1"}"""))
         assertEquals("", Alarm.parse("""{"id":"a1","level":"needs","open":"javascript:alert(1)"}""")!!.open)
+        assertEquals("Concierge", Alarm.parse("""{"id":"a1","level":"needs","from":"Concierge"}""")!!.from)   // who sent it, shown on the alert
         assertNull(Alarm.parse("""{"id":"a1","level":"loud"}"""))
         assertNull(Alarm.parse("""{"level":"urgent"}"""))
         assertNull(Alarm.parse("<html>"))

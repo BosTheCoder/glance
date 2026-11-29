@@ -22,6 +22,7 @@ public class AlarmTests
         var a = Alarm.Parse("""{"id":"a1","level":"critical","title":"T","body":"B","open":"https://x.ts.net/t/1"}""");
         Assert.Equal(new Alarm("a1", "critical", "T", "B", "https://x.ts.net/t/1"), a);
         Assert.Equal("", Alarm.Parse("""{"id":"a1","level":"needs","open":"javascript:alert(1)"}""")!.Open);
+        Assert.Equal("Concierge", Alarm.Parse("""{"id":"a1","level":"needs","from":"Concierge"}""")!.From);   // who sent it, shown on the alert
         Assert.Null(Alarm.Parse("""{"id":"a1","level":"loud"}"""));
         Assert.Null(Alarm.Parse("""{"level":"urgent"}"""));
         Assert.Null(Alarm.Parse("<html>"));

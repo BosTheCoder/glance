@@ -84,7 +84,7 @@ public static class Sync
 }
 
 /// An alarm another app raised (docs/android.md, "Alarms from other apps"). Level: needs, urgent or critical.
-public record Alarm(string Id, string Level, string Title, string Body, string Open)
+public record Alarm(string Id, string Level, string Title, string Body, string Open, string From = "")
 {
     static readonly string[] Levels = ["needs", "urgent", "critical"];
 
@@ -98,9 +98,9 @@ public record Alarm(string Id, string Level, string Title, string Body, string O
         try
         {
             var j = System.Text.Json.Nodes.JsonNode.Parse(json)!;
-            var id = (string?)j["id"]; var level = (string?)j["level"]; var open = (string?)j["open"] ?? "";
+            var id = (string?)j["id"]; var level = (string?)j["level"]; var open = (string?)j["open"] ?? ""; var from = (string?)j["from"] ?? "";
             if (string.IsNullOrEmpty(id) || !Levels.Contains(level)) return null;
-            return new(id, level!, (string?)j["title"] ?? "", (string?)j["body"] ?? "", open.StartsWith("https://") ? open : "");
+            return new(id, level!, (string?)j["title"] ?? "", (string?)j["body"] ?? "", open.StartsWith("https://") ? open : "", from.Length > 24 ? from[..24] : from);
         }
         catch { return null; }
     }
