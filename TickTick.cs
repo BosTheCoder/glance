@@ -35,6 +35,9 @@ public class TickTick
         catch { }
     }
 
+    /// Status and reason from the last refused call, for the log. Never holds the token.
+    public string? Refusal { get; private set; }
+
     public bool SignedIn => token != null && DateTime.UtcNow < expires;
 
     void SignOut()
@@ -161,7 +164,12 @@ public class TickTick
         req.Headers.Accept.ParseAdd("application/json");
         req.Headers.Accept.ParseAdd("text/event-stream");
         using var r = await http.SendAsync(req);
-        if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { SignOut(); throw new NeedsSignIn(); }
+        if (r.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            Refusal = $"{(int)r.StatusCode} {r.Headers.WwwAuthenticate}";
+            SignOut();
+            throw new NeedsSignIn();
+        }
         r.EnsureSuccessStatusCode();
         var text = await r.Content.ReadAsStringAsync();
         // Streamable HTTP may answer as an event stream: the JSON is on the data: line.

@@ -307,7 +307,7 @@ public partial class MainWindow : Window
         {
             focus = null;
             focusError = justSignedIn ? "TickTick refused the new sign-in. Click to retry" : null;
-            if (justSignedIn) Log("focus: TickTick answered 401 or 403 straight after sign-in");
+            if (justSignedIn) Log("focus: TickTick refused the call straight after sign-in: " + tt.Refusal);
         }
         catch (OperationCanceledException) when (focusSignIn?.IsCancellationRequested == true) { focusError = null; }
         catch (Exception e)
