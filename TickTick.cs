@@ -43,7 +43,7 @@ public class TickTick
         try { File.Delete(TokenPath); } catch { }
     }
 
-    public async Task SignIn()
+    public async Task SignIn(CancellationToken cancel = default)
     {
         var verifier = B64(RandomNumberGenerator.GetBytes(32));
         var state = B64(RandomNumberGenerator.GetBytes(16));
@@ -89,7 +89,7 @@ public class TickTick
                     _ = Serve(c, result);
                 }
             });
-            var q = await result.Task.WaitAsync(TimeSpan.FromMinutes(15));
+            var q = await result.Task.WaitAsync(TimeSpan.FromMinutes(15), cancel);
             if (q.TryGetValue("error", out var err)) throw new Exception(err);
             if (q.GetValueOrDefault("state") != state) throw new Exception("state mismatch");
 

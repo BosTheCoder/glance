@@ -21,6 +21,7 @@ public partial class MainWindow : Window
     DateTime focusFetched = DateTime.MinValue;
     string? focusError;
     bool focusBusy;
+    CancellationTokenSource? focusSignIn;        // set while waiting for the browser; clicking the chip cancels it and starts again
     readonly bool demo;
     List<Cal> cals = new();
     List<Ev> events = new();
@@ -283,15 +284,18 @@ public partial class MainWindow : Window
         if (!s.Focus || focusBusy) return;
         if (!force && focusFor == s.FocusRange && DateTime.Now - focusFetched < TimeSpan.FromMinutes(2)) return;
         focusBusy = true;
+        var justSignedIn = false;
         try
         {
             if (demo) { focus = Demo.Focus(s.FocusRange); focusFor = s.FocusRange; focusFetched = DateTime.Now; return; }
             if (!tt.SignedIn)
             {
                 if (!signIn) return;
-                focusError = "Waiting for TickTick sign-in in your browser…";
+                focusError = "Waiting for TickTick sign-in. Click to retry";
+                focusSignIn = new();
                 Render();
-                await tt.SignIn();
+                await tt.SignIn(focusSignIn.Token);
+                justSignedIn = true;
             }
             var range = s.FocusRange;
             focus = FocusTime.Totals(await tt.Focuses(FocusTime.Start(range, DateTime.Now)));
@@ -299,13 +303,20 @@ public partial class MainWindow : Window
             focusFetched = DateTime.Now;
             focusError = null;
         }
-        catch (NeedsSignIn) { focus = null; focusError = null; }
+        catch (NeedsSignIn)
+        {
+            focus = null;
+            focusError = justSignedIn ? "TickTick refused the new sign-in. Click to retry" : null;
+            if (justSignedIn) Log("focus: TickTick answered 401 or 403 straight after sign-in");
+        }
+        catch (OperationCanceledException) when (focusSignIn?.IsCancellationRequested == true) { focusError = null; }
         catch (Exception e)
         {
+            if (focusError != "Focus time: " + e.Message) Log("focus: " + e);   // once per error, not every retry
             focusError = "Focus time: " + e.Message;
             focusFetched = DateTime.Now;   // try again on the next round, not every tick
         }
-        finally { focusBusy = false; Render(); }
+        finally { focusBusy = false; focusSignIn = null; Render(); }
     }
 
     /// The trip for a travel event, if both ends are known (see docs/travel.md).
@@ -628,7 +639,17 @@ public partial class MainWindow : Window
         chip.MouseLeftButtonDown += async (_, e) =>
         {
             e.Handled = true;
-            if (!demo && !tt.SignedIn) { await LoadFocus(signIn: true, force: true); return; }
+            if (!demo && !tt.SignedIn)
+            {
+                if (focusSignIn is { } waiting)   // a refused sign-in page never comes back to us, so a click starts again instead of waiting out the 15 minutes
+                {
+                    if (waiting.IsCancellationRequested) return;   // an earlier click is already starting again
+                    waiting.Cancel();
+                    while (focusBusy) await Task.Delay(50);
+                }
+                await LoadFocus(signIn: true, force: true);
+                return;
+            }
             s.FocusRange = FocusTime.NextRange(s.FocusRange);
             s.Save();
             Render();
