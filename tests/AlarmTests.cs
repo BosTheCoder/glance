@@ -28,6 +28,14 @@ public class AlarmTests
         Assert.Null(Alarm.Parse("<html>"));
     }
 
+    [Fact]   // the same JSON as Android's AlarmTest: a label too long to show whole is dropped, not cut
+    public void Parses_buttons_and_keeps_their_labels_exact()
+    {
+        var a = Alarm.Parse($$"""{"id":"a1","level":"urgent","buttons":["Yes, given","","{{new string('x', 41)}}","Stop reminding me","C","D"],"dismiss":"Not yet","replaces":"reminder-7"}""")!;
+        Assert.Equal(["Yes, given", "Stop reminding me", "C"], a.Buttons);
+        Assert.Equal(("Not yet", "reminder-7"), (a.Dismiss, a.Replaces));
+    }
+
     [Fact]
     public void Each_id_fires_once_and_the_set_stays_small()
     {

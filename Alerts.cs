@@ -86,6 +86,11 @@ public static class Sync
 /// An alarm another app raised (docs/android.md, "Alarms from other apps"). Level: needs, urgent or critical.
 public record Alarm(string Id, string Level, string Title, string Body, string Open, string From = "")
 {
+    /// The raising app's own buttons, posted back to it when pressed; what Dismiss says; and what this rings again for.
+    public string[] Buttons { get; init; } = [];
+    public string Dismiss { get; init; } = "";
+    public string Replaces { get; init; } = "";
+
     static readonly string[] Levels = ["needs", "urgent", "critical"];
 
     /// Only a tailnet URL: anyone can post to an ntfy topic, but only Kelvin's tailnet can serve the alarm behind it.
@@ -100,7 +105,12 @@ public record Alarm(string Id, string Level, string Title, string Body, string O
             var j = System.Text.Json.Nodes.JsonNode.Parse(json)!;
             var id = (string?)j["id"]; var level = (string?)j["level"]; var open = (string?)j["open"] ?? ""; var from = (string?)j["from"] ?? "";
             if (string.IsNullOrEmpty(id) || !Levels.Contains(level)) return null;
-            return new(id, level!, (string?)j["title"] ?? "", (string?)j["body"] ?? "", open.StartsWith("https://") ? open : "", from.Length > 24 ? from[..24] : from);
+            return new(id, level!, (string?)j["title"] ?? "", (string?)j["body"] ?? "", open.StartsWith("https://") ? open : "", from.Length > 24 ? from[..24] : from)
+            {
+                Buttons = ((j["buttons"] as System.Text.Json.Nodes.JsonArray)?.Select(b => (string?)b ?? "").Where(b => b.Trim() != "" && b.Length <= 40).Take(3).ToArray()) ?? [],
+                Dismiss = (string?)j["dismiss"] is { Length: <= 40 } d ? d : "",
+                Replaces = (string?)j["replaces"] ?? "",
+            };
         }
         catch { return null; }
     }

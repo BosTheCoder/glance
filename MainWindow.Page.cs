@@ -19,7 +19,7 @@ namespace Glance;
 public partial class MainWindow
 {
     /// [Alarm]: a page another app raised (see ListenAlarms), not an event's.
-    record Page(Ev Ev, bool Soft, bool Bell, DateTime Queued, Alarm? Alarm = null);
+    record Page(Ev Ev, bool Soft, bool Bell, DateTime Queued, Alarm? Alarm = null, string Url = "");
     readonly List<Page> pages = new();
     Window? pageWindow;
     static string K(Ev e) => Sync.Key(e.Title, e.Start);
@@ -113,7 +113,7 @@ public partial class MainWindow
     void DrawPage()
     {
         if (pages.Count == 0) { pageWindow?.Close(); pageWindow = null; return; }
-        var (e, soft, bell, _, alarm) = pages[0];
+        var (e, soft, bell, _, alarm, _) = pages[0];
         if (pageWindow == null)
         {
             var wa = Native.WorkArea(this, hwnd);
@@ -189,13 +189,46 @@ public partial class MainWindow
         p.Children.Add(new TextBlock { Text = head, FontSize = 15, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Accent(false, a)) });
         p.Children.Add(new TextBlock { Text = a.Title, FontSize = 36, FontWeight = FontWeights.Bold, TextWrapping = TextWrapping.Wrap, MaxHeight = 100, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 8, 0, 4) });
         if (a.Body != "") p.Children.Add(new TextBlock { Text = a.Body, FontSize = 18, Opacity = 0.8, TextWrapping = TextWrapping.Wrap, MaxHeight = 160, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new(0, 0, 0, 18) });
-        if (a.Open != "") p.Children.Add(PageButton("Open", a.Level == "critical" ? Color.FromRgb(0xD0, 0x2B, 0x35) : Color.FromRgb(0x9A, 0x63, 0x10), 58, () =>
+        if (pressError.Id == a.Id) p.Children.Add(new TextBlock { Text = pressError.Text, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x8A, 0x8A)), TextWrapping = TextWrapping.Wrap });
+        var strong = a.Level == "critical" ? Color.FromRgb(0xD0, 0x2B, 0x35) : Color.FromRgb(0x9A, 0x63, 0x10);
+        var plain = Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF);
+        void Own(string label, Color bg, double height) => p.Children.Add(PageButton(label, bg, height, () => Press(a, label, p)));
+        void Open(Color bg, double height)
         {
-            Process.Start(new ProcessStartInfo(a.Open) { UseShellExecute = true });
-            NextPage();
-        }));
-        p.Children.Add(PageButton("Dismiss", Color.FromArgb(0x1F, 0xFF, 0xFF, 0xFF), 46, NextPage));
+            if (a.Open != "") p.Children.Add(PageButton("Open", bg, height, () =>
+            {
+                Process.Start(new ProcessStartInfo(a.Open) { UseShellExecute = true });
+                NextPage();
+            }));
+        }
+        void Dismiss() => p.Children.Add(PageButton(a.Dismiss != "" ? a.Dismiss : "Dismiss", plain, 46, NextPage));
+        if (a.Buttons.Length == 0) { Open(strong, 58); Dismiss(); }
+        else { Own(a.Buttons[0], strong, 58); Dismiss(); foreach (var b in a.Buttons.Skip(1)) Own(b, plain, 46); Open(plain, 46); }
         return p;
+    }
+
+    (string Id, string Text) pressError;
+
+    /// One of the alarm's own buttons, posted back to the URL it came from. The page stays up until the app that raised it has the answer.
+    async void Press(Alarm a, string label, StackPanel body)
+    {
+        body.IsEnabled = false; body.Opacity = 0.5;
+        var page = pages.FirstOrDefault(x => x.Alarm?.Id == a.Id);
+        if (page == null) return;
+        string? error = null;
+        try
+        {
+            using var r = await fetcher.PostAsync(page.Url, new StringContent(new JsonObject { ["button"] = label }.ToJsonString(), System.Text.Encoding.UTF8, "application/json"));
+            if (!r.IsSuccessStatusCode)
+            {
+                error = $"Not sent: error {(int)r.StatusCode}";
+                try { error = $"Not sent: {(string?)JsonNode.Parse(await r.Content.ReadAsStringAsync())!["error"] ?? error}"; } catch { }
+            }
+        }
+        catch (Exception ex) { Log($"alarm button failed: {page.Url} {ex.Message}"); error = "Not sent: no connection. Try again."; }
+        pressError = (a.Id, error ?? "");
+        if (error == null && pages.Remove(page)) Answered(K(page));
+        DrawPage();
     }
 
     // ---------- alarms from other apps ----------
@@ -244,7 +277,8 @@ public partial class MainWindow
         File.WriteAllLines(SeenPath, seen);
         if (a.Level == "needs" || a.Level == "urgent" && Paused) return;   // needs: the phone's job. Pause never mutes critical
         if (pages.Any(p => p.Alarm?.Id == a.Id)) return;
-        pages.Add(new(new Ev(a.Title, DateTime.Now, DateTime.MaxValue, false, "#fff"), false, false, DateTime.Now, a));
+        if (a.Replaces != "") pages.RemoveAll(p => p.Alarm?.Replaces == a.Replaces);   // the same thing ringing again takes its earlier page's place
+        pages.Add(new(new Ev(a.Title, DateTime.Now, DateTime.MaxValue, false, "#fff"), false, false, DateTime.Now, a, url.Trim()));
         DrawPage();
         SystemSounds.Exclamation.Play();
     }

@@ -30,6 +30,13 @@ class AlarmTest {
         assertNull(Alarm.parse("<html>"))
     }
 
+    // The concierge's reminder JSON. The labels are posted back exactly as sent, so one too long to show whole is dropped, not cut.
+    @Test fun parsesButtonsAndKeepsTheirLabelsExact() {
+        val a = Alarm.parse("""{"id":"a1","level":"urgent","buttons":["Yes, given","","${"x".repeat(41)}","Stop reminding me","C","D"],"dismiss":"Not yet","replaces":"reminder-7"}""")!!
+        assertEquals(listOf("Yes, given", "Stop reminding me", "C"), a.buttons)
+        assertEquals("Not yet" to "reminder-7", a.dismiss to a.replaces)
+    }
+
     @Test fun eachIdFiresOnceAndTheSetStaysSmall() {
         var seen = Alarm.remember(emptyList(), "a", keep = 3)!!
         assertNull(Alarm.remember(seen, "a", keep = 3))

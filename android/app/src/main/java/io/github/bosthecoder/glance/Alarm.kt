@@ -37,12 +37,14 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
+import kotlin.concurrent.thread
 
 /**
  * An alarm another app raised (docs/android.md, "Alarms from other apps"). [level]: needs, urgent or critical.
  * The companion is pure (no Android), so AlarmTest runs on the JVM. Windows' Alarm record must match it.
  */
-data class Alarm(val id: String, val level: String, val title: String, val body: String, val open: String, val from: String = "") {
+data class Alarm(val id: String, val level: String, val title: String, val body: String, val open: String, val from: String = "",
+                 val buttons: List<String> = emptyList(), val dismiss: String = "", val replaces: String = "") {
     companion object {
         private val LEVELS = listOf("needs", "urgent", "critical")
 
@@ -55,7 +57,9 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
             JSONObject(json).run {
                 val open = optString("open")
                 Alarm(optString("id"), optString("level"), optString("title"), optString("body"), if (open.startsWith("https://")) open else "",
-                    optString("from").take(24))
+                    optString("from").take(24),
+                    optJSONArray("buttons")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() && it.length <= 40 }.take(3) } ?: emptyList(),
+                    optString("dismiss").take(40), optString("replaces"))
             }
         }.getOrNull()?.takeIf { it.id.isNotEmpty() && it.level in LEVELS }
 
@@ -96,10 +100,23 @@ object Alarms {
         }.onFailure { Log.w("Glance", "alarm fetch failed: $url", it) }.getOrNull() ?: return
         val prefs = Prefs(ctx)
         prefs.alarmsSeen = Alarm.remember(prefs.alarmsSeen, a.id) ?: return
-        main.post { fire(ctx, a) }
+        main.post { fire(ctx, a, url.trim()) }
     }
 
-    private fun fire(ctx: Context, a: Alarm) {
+    /** Presses one of its [Alarm.buttons]: posted back to the URL the alarm came from. Null if it went through, else what to tell them. Blocks. */
+    fun press(url: String, button: String): String? = runCatching {
+        (URL(url).openConnection() as HttpURLConnection).run {
+            connectTimeout = 10_000; readTimeout = 10_000; instanceFollowRedirects = false
+            requestMethod = "POST"; doOutput = true; setRequestProperty("Content-Type", "application/json")
+            try {
+                outputStream.use { it.write(JSONObject().put("button", button).toString().toByteArray()) }
+                if (responseCode in 200..299) null
+                else "Not sent: " + (runCatching { JSONObject(errorStream.bufferedReader().readText()).getString("error") }.getOrNull() ?: "error $responseCode")
+            } finally { disconnect() }
+        }
+    }.getOrElse { Log.w("Glance", "alarm button failed: $url", it); "Not sent: no connection. Try again." }
+
+    private fun fire(ctx: Context, a: Alarm, url: String) {
         if (a.level != "critical" && System.currentTimeMillis() < Prefs(ctx).pausedUntil) return   // Pause never mutes critical
         channels(ctx)
         val n = NotificationCompat.Builder(ctx, a.level)
@@ -112,11 +129,11 @@ object Alarms {
         if (a.level != "needs") {
             // The page turns the screen on over the lock screen, as Windows shows it. Critical also rings like an alarm clock
             // until it's answered; urgent sounds through its channel instead.
-            val i = AlarmScreen.intent(ctx, a)
+            val i = AlarmScreen.intent(ctx, a, url)
             val page = PendingIntent.getActivity(ctx, a.id.hashCode(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             n.setCategory(NotificationCompat.CATEGORY_ALARM).setFullScreenIntent(page, true)
             if (a.level == "critical") n.setOngoing(true).setContentIntent(page)
-            AlarmScreen.enqueue(i)
+            AlarmScreen.enqueue(ctx, i)
             if (ctx.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == false) runCatching { ctx.startActivity(i) }
         }
         // Urgent keeps sounding (the channel's sound and buzz, through Do Not Disturb) until it's tapped or swiped away.
@@ -155,15 +172,17 @@ object Alarms {
 }
 
 /**
- * The full-screen page for an urgent (amber) or critical (red) alarm: title, body, Open and Dismiss. Over the lock screen
+ * The full-screen page for an urgent (amber) or critical (red) alarm: title, body, Open and Dismiss, and the
+ * alarm's own buttons if it has any. Over the lock screen
  * with the screen on (manifest). A critical one also rings and buzzes like an alarm clock until one is pressed. Back does
  * nothing. Several queue up.
  * Answering tells Windows ("alarm:<id>" on the sync topic), and an answer from Windows closes it here.
  */
 class AlarmScreen : Activity() {
     companion object {
-        fun intent(ctx: Context, a: Alarm) = Intent(ctx, AlarmScreen::class.java)
+        fun intent(ctx: Context, a: Alarm, url: String) = Intent(ctx, AlarmScreen::class.java)
             .putExtra("id", a.id).putExtra("level", a.level).putExtra("title", a.title).putExtra("body", a.body).putExtra("open", a.open).putExtra("from", a.from)
+            .putExtra("buttons", a.buttons.toTypedArray()).putExtra("dismiss", a.dismiss).putExtra("replaces", a.replaces).putExtra("url", url)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         /** Main thread only. */
@@ -172,7 +191,17 @@ class AlarmScreen : Activity() {
         private val done = HashSet<String>()   // answered: a full-screen intent arriving late mustn't bring it back
         private fun Intent.id() = getStringExtra("id") ?: ""
 
-        fun enqueue(i: Intent) { if (i.id() !in done && queue.none { it.id() == i.id() }) queue += i; live?.apply { ring(); show() } }
+        fun enqueue(ctx: Context, i: Intent) {
+            if (i.id() !in done && queue.none { it.id() == i.id() }) {
+                // The same thing ringing again takes its earlier page's place, so a reminder left alone doesn't pile up.
+                val key = i.getStringExtra("replaces") ?: ""
+                if (key.isNotEmpty()) queue.filter { it.getStringExtra("replaces") == key }.forEach {
+                    queue -= it; done += it.id(); NotificationManagerCompat.from(ctx).cancel("alarm", it.id().hashCode())
+                }
+                queue += i
+            }
+            live?.apply { ring(); show() }
+        }
 
         /** Answered here or on Windows: its page and notification go. */
         fun answered(ctx: Context, id: String) {
@@ -191,7 +220,7 @@ class AlarmScreen : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        live = this; enqueue(intent); show()
+        live = this; enqueue(this, intent); show()
     }
 
     /** Ring while a critical one is queued (an urgent page that's up starts ringing if one arrives behind it). */
@@ -212,12 +241,12 @@ class AlarmScreen : Activity() {
     }
     override fun onStart() { super.onStart(); OverlayService.hide(true) }
     override fun onStop() { OverlayService.hide(false); super.onStop() }
-    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enqueue(intent) }
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); enqueue(this, intent) }
     private fun stopRinging() { ringtone?.stop(); ringtone = null; vibrator.cancel(); ringing = false }
     override fun onDestroy() { if (ringing) stopRinging(); if (live === this) live = null; super.onDestroy() }
     @Deprecated("Back does nothing: only Open or Dismiss stops the alarm") override fun onBackPressed() {}
 
-    private fun show() {
+    private fun show(error: String = "") {
         val i = queue.firstOrNull() ?: return finish()
         val open = i.getStringExtra("open") ?: ""
         val critical = i.getStringExtra("level") == "critical"
@@ -228,13 +257,28 @@ class AlarmScreen : Activity() {
                 (i.getStringExtra("from")?.takeIf { it.isNotEmpty() }?.let { "  ·  ${it.uppercase()}" } ?: "") + if (queue.size > 1) "  ·  1 OF ${queue.size}" else "", 16f,
                 if (critical) 0xFFFF8A8A.toInt() else AMBER, bold = true).apply { letterSpacing = 0.1f })
             addView(text(i.getStringExtra("title") ?: "", 40f, Color.WHITE, bold = true).apply { maxLines = 4; setPadding(0, dp(12), 0, dp(8)) })
-            addView(text(i.getStringExtra("body") ?: "", 20f, 0xCCFFFFFF.toInt()).apply { maxLines = 8; setPadding(0, 0, 0, dp(36)) })
-            if (open.isNotEmpty()) addView(button("Open", if (critical) 0xFFD02B35.toInt() else 0xFF9A6310.toInt(), 72) {
+            addView(text(i.getStringExtra("body") ?: "", 20f, 0xCCFFFFFF.toInt()).apply { maxLines = if (i.hasExtra("buttons") && i.getStringArrayExtra("buttons")!!.isNotEmpty()) 5 else 8; setPadding(0, 0, 0, dp(36)) })
+            if (error.isNotEmpty()) addView(text(error, 18f, 0xFFFF8A8A.toInt(), bold = true))
+            val buttons = i.getStringArrayExtra("buttons") ?: emptyArray()
+            val strong = if (critical) 0xFFD02B35.toInt() else 0xFF9A6310.toInt()
+            fun own(label: String, bg: Int, height: Int) = addView(button(label, bg, height) { press(this, i, label) })
+            fun openButton(bg: Int, height: Int) { if (open.isNotEmpty()) addView(button("Open", bg, height) {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, open.toUri())) }
                 answer(i.id())
-            })
-            addView(button("Dismiss", 0x33FFFFFF, 60) { answer(i.id()) })
+            }) }
+            fun dismiss() = addView(button(i.getStringExtra("dismiss").orEmpty().ifEmpty { "Dismiss" }, 0x33FFFFFF, 60) { answer(i.id()) })
+            if (buttons.isEmpty()) { openButton(strong, 72); dismiss() }
+            else { own(buttons[0], strong, 72); dismiss(); buttons.drop(1).forEach { own(it, 0x33FFFFFF, 60) }; openButton(0x33FFFFFF, 60) }
         })
+    }
+
+    /** One of the alarm's own buttons. The page stays up until the app that raised it has the answer. */
+    private fun press(page: LinearLayout, i: Intent, label: String) {
+        (0 until page.childCount).map(page::getChildAt).filterIsInstance<Button>().forEach { it.isEnabled = false; if (it.text == label) it.text = "Sending…" }
+        thread {
+            val error = Alarms.press(i.getStringExtra("url") ?: "", label)
+            runOnUiThread { if (error == null) answer(i.id()) else show(error) }
+        }
     }
 
     private fun answer(id: String) { Relay.send(applicationContext, "alarm:$id"); answered(this, id) }

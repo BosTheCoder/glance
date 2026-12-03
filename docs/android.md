@@ -132,6 +132,8 @@ Any of your apps can raise an alarm on the phone and on Windows through Glance. 
 1. Serves the alarm as JSON on your tailnet, over https on a `*.ts.net` host:
    `{"id": "…", "level": "needs" | "urgent" | "critical", "title": "…", "body": "…", "open": "https://…", "from": "…"}`
 
+   `buttons` is optional: up to 3 labels of up to 40 characters, shown on the page with the first one biggest. Pressing one POSTs `{"button": "<label>"}` as JSON to the URL the alarm was fetched from, and the page closes once that answers 2xx; otherwise it stays up and says why (the response's `error`, if it has one). `dismiss` renames Dismiss ("Not yet"), which answers nothing. An alarm with the same `replaces` as one still up takes its place, so a repeating reminder is one page.
+
    `from` is optional: the app's name (up to 24 characters). It shows in the notification's header and on the page ("⚠ URGENT · CONCIERGE"). Every alarm from another app gets a chat-bubble icon and a violet tint, so it never looks like one of Glance's own calendar alerts.
 2. Posts that URL, and nothing else, as the message body to `https://ntfy.sh/<topic>`, where
    `<topic> = "glance-" + sha256_hex("glance-alarm:" + account.lower())[:20]` (the first 20 hex characters), for each Google account whose calendars Glance shows. For `someone@example.com` that's `glance-b961b409ea7e67871153`.
