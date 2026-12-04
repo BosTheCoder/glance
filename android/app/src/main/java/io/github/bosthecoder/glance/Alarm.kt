@@ -98,6 +98,7 @@ object Alarms {
             runCatching { pm.getApplicationInfo(p, PackageManager.GET_META_DATA).metaData?.getString("org.chromium.webapk.shell_apk.startUrl") }.getOrNull().orEmpty()
         }
         Alarm.opener(url, webApks, Alarm.CHROME in handlers)?.let(i::setPackage)
+        Log.i("Glance", "alarm link $url -> ${i.`package` ?: "default"} (web apps: $webApks)")
         return i
     }
 
