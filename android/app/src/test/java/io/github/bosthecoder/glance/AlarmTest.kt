@@ -37,6 +37,17 @@ class AlarmTest {
         assertEquals("Not yet" to "reminder-7", a.dismiss to a.replaces)
     }
 
+    // Fails if a tapped alarm goes to the default browser (Edge) while Chrome or its Concierge web app is installed, or to
+    // another web app on the same host.
+    @Test fun linksOpenInTheWebAppThatCoversThem() {
+        val url = "https://box.ts.net/claude/app?d=1#t=183"
+        val apks = mapOf("org.chromium.webapk.sessions" to "https://box.ts.net/", "org.chromium.webapk.concierge" to "https://box.ts.net/claude/app")
+        assertEquals("org.chromium.webapk.concierge", Alarm.opener(url, apks, chrome = true))
+        assertEquals("org.chromium.webapk.x", Alarm.opener(url, mapOf("org.chromium.webapk.x" to ""), chrome = true))
+        assertEquals(Alarm.CHROME, Alarm.opener(url, emptyMap(), chrome = true))
+        assertNull(Alarm.opener(url, emptyMap(), chrome = false))
+    }
+
     @Test fun eachIdFiresOnceAndTheSetStaysSmall() {
         var seen = Alarm.remember(emptyList(), "a", keep = 3)!!
         assertNull(Alarm.remember(seen, "a", keep = 3))

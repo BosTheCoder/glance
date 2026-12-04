@@ -8,6 +8,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -63,6 +64,17 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
             }
         }.getOrNull()?.takeIf { it.id.isNotEmpty() && it.level in LEVELS }
 
+        /**
+         * Which app a link opens in: the installed Chrome web app (WebAPK, start URL per package) whose start URL [url]
+         * begins with, longest first (several web apps share the tailnet host); else any web app that takes it; else Chrome;
+         * null leaves it to the default browser, which on his phone is Edge.
+         */
+        fun opener(url: String, webApks: Map<String, String>, chrome: Boolean): String? =
+            webApks.filterValues { it.isNotEmpty() && url.startsWith(it) }.maxByOrNull { it.value.length }?.key
+                ?: webApks.keys.firstOrNull() ?: if (chrome) CHROME else null
+
+        const val CHROME = "com.android.chrome"
+
         /** [seen] plus [id], keeping the last [keep]; null if it was already there: it has fired before. */
         fun remember(seen: List<String>, id: String, keep: Int = 100): List<String>? = if (id in seen) null else (seen + id).takeLast(keep)
     }
@@ -76,6 +88,18 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
 object Alarms {
     private const val VIOLET = 0xFF8B5CF6.toInt()
     private val main = Handler(Looper.getMainLooper())
+
+    /** Opens [url] in the Concierge web app rather than the default browser ([Alarm.opener]). */
+    fun view(ctx: Context, url: String): Intent {
+        val i = Intent(Intent.ACTION_VIEW, url.toUri()).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val pm = ctx.packageManager
+        val handlers = runCatching { pm.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName } }.getOrDefault(emptyList())
+        val webApks = handlers.filter { it.startsWith("org.chromium.webapk.") }.associateWith { p ->
+            runCatching { pm.getApplicationInfo(p, PackageManager.GET_META_DATA).metaData?.getString("org.chromium.webapk.shell_apk.startUrl") }.getOrNull().orEmpty()
+        }
+        Alarm.opener(url, webApks, Alarm.CHROME in handlers)?.let(i::setPackage)
+        return i
+    }
 
     fun listen(ctx: Context): () -> Unit {
         var alarmTopics = emptySet<String>()   // listener thread only
@@ -125,7 +149,7 @@ object Alarms {
             .setContentTitle(a.title).setContentText(a.body).setStyle(NotificationCompat.BigTextStyle().bigText(a.body))
             .setAutoCancel(true)
         if (a.open.isNotEmpty()) n.setContentIntent(PendingIntent.getActivity(ctx, a.id.hashCode(),
-            Intent(Intent.ACTION_VIEW, a.open.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE))
+            view(ctx, a.open), PendingIntent.FLAG_IMMUTABLE))
         if (a.level != "needs") {
             // The page turns the screen on over the lock screen, as Windows shows it. Critical also rings like an alarm clock
             // until it's answered; urgent sounds through its channel instead.
@@ -263,7 +287,7 @@ class AlarmScreen : Activity() {
             val strong = if (critical) 0xFFD02B35.toInt() else 0xFF9A6310.toInt()
             fun own(label: String, bg: Int, height: Int) = addView(button(label, bg, height) { press(this, i, label) })
             fun openButton(bg: Int, height: Int) { if (open.isNotEmpty()) addView(button("Open", bg, height) {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, open.toUri())) }
+                runCatching { startActivity(Alarms.view(this@AlarmScreen, open)) }
                 answer(i.id())
             }) }
             fun dismiss() = addView(button(i.getStringExtra("dismiss").orEmpty().ifEmpty { "Dismiss" }, 0x33FFFFFF, 60) { answer(i.id()) })

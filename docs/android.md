@@ -146,6 +146,8 @@ Glance ignores (and logs) a URL that isn't https on a host ending `.ts.net`. If 
 | `urgent` | An amber full-screen page, over the lock screen with the screen on, with **Open** and **Dismiss**, plus a notification on its own channel that gets through Do Not Disturb (with the Grant above) and keeps sounding and buzzing until you answer it. Needs "Full screen notifications" allowed, as starts do | The alert page in amber, with **Open** and **Dismiss** |
 | `critical` | A red full-screen page, over the lock screen with the screen on: the title, the body, a big **Open** (opens `open` and closes the page) and **Dismiss**. It sounds and buzzes like an alarm clock (alarm volume, through silent mode and Do Not Disturb) until you press one. Back does nothing | The alert page in red, with **Open** and **Dismiss** |
 
+**Where `open` opens.** On the phone, in the Chrome web app installed for it (the one whose start URL it begins with), else in Chrome, and only if neither is installed in the default browser.
+
 **Pause** mutes `needs` and `urgent`, never `critical`. **Open** or **Dismiss** on one device closes the page on the other: Glance sends `alarm:<id>` on the account's sync topic, the same relay as [On both devices](#on-both-devices).
 
 ## Travel times
