@@ -16,8 +16,10 @@ public partial class MainWindow : Window
     Settings s = Settings.Load();
     readonly GoogleCal g = new();
     readonly TickTick tt = new();
-    List<(string Task, TimeSpan Time)>? focus;   // per task over s.FocusRange; null = not loaded
+    List<(string Task, TimeSpan Time)>? focus;   // per task over focusRange; null = not loaded
     string? focusFor;                            // the range [focus] covers
+    string focusRange = "Today";                 // Today | Week | LastWeek; clicking the chip steps through, and it drifts back to Today
+    DateTime focusPicked;                        // when the chip was last clicked
     DateTime focusFetched = DateTime.MinValue;
     string? focusError;
     bool focusBusy;
@@ -282,12 +284,13 @@ public partial class MainWindow : Window
     async Task LoadFocus(bool signIn = false, bool force = false)
     {
         if (!s.Focus || focusBusy) return;
-        if (!force && focusFor == s.FocusRange && DateTime.Now - focusFetched < TimeSpan.FromMinutes(2)) return;
+        if (focusRange != "Today" && DateTime.Now - focusPicked > TimeSpan.FromMinutes(5)) focusRange = "Today";
+        if (!force && focusFor == focusRange && DateTime.Now - focusFetched < TimeSpan.FromMinutes(2)) return;
         focusBusy = true;
         var justSignedIn = false;
         try
         {
-            if (demo) { focus = Demo.Focus(s.FocusRange); focusFor = s.FocusRange; focusFetched = DateTime.Now; return; }
+            if (demo) { focus = Demo.Focus(focusRange); focusFor = focusRange; focusFetched = DateTime.Now; return; }
             if (!tt.SignedIn)
             {
                 if (!signIn) return;
@@ -297,8 +300,8 @@ public partial class MainWindow : Window
                 await tt.SignIn(focusSignIn.Token);
                 justSignedIn = true;
             }
-            var range = s.FocusRange;
-            focus = FocusTime.Totals(await tt.Focuses(FocusTime.Start(range, DateTime.Now)));
+            var range = focusRange;
+            focus = FocusTime.Totals(await tt.Focuses(FocusTime.Start(range, DateTime.Now), FocusTime.End(range, DateTime.Now)));
             focusFor = range;
             focusFetched = DateTime.Now;
             focusError = null;
@@ -620,7 +623,7 @@ public partial class MainWindow : Window
         return new Border { Background = card, CornerRadius = new(9), Padding = new(8, 2, 9, 3), Margin = new(0, 0, 5, 4), Child = sp, ToolTip = label };
     }
 
-    /// The focus chip: total for the range (click steps Today → Week → Month), and while expanded the top tasks under it.
+    /// The focus chip: total for the range (click steps Today → Week → Last week), and while expanded the top tasks under it.
     void RenderFocus()
     {
         FocusPanel.Children.Clear();
@@ -629,8 +632,8 @@ public partial class MainWindow : Window
         string label;
         if (focusError != null && focus == null) label = focusError;
         else if (!demo && !tt.SignedIn) label = "Sign in to TickTick for focus time";
-        else if (focus == null || focusFor != s.FocusRange) label = $"Focus {FocusTime.Label(s.FocusRange)}  ·  …";
-        else label = $"{FocusTime.Dur(new TimeSpan(focus.Sum(f => f.Time.Ticks)))} focus {FocusTime.Label(s.FocusRange)}";
+        else if (focus == null || focusFor != focusRange) label = $"Focus {FocusTime.Label(focusRange)}  ·  …";
+        else label = $"{FocusTime.Dur(new TimeSpan(focus.Sum(f => f.Time.Ticks)))} focus {FocusTime.Label(focusRange)}";
         var sp = new StackPanel { Orientation = Orientation.Horizontal };
         sp.Children.Add(new TextBlock { Text = "\uE916", FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 10.5, Margin = new(0, 1, 6, 0), VerticalAlignment = VerticalAlignment.Center });   // Stopwatch
         sp.Children.Add(new TextBlock { Text = label, FontSize = 11.5, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = s.Width - 60 });
@@ -650,13 +653,13 @@ public partial class MainWindow : Window
                 await LoadFocus(signIn: true, force: true);
                 return;
             }
-            s.FocusRange = FocusTime.NextRange(s.FocusRange);
-            s.Save();
+            focusRange = FocusTime.NextRange(focusRange);
+            focusPicked = DateTime.Now;
             Render();
             await LoadFocus(force: true);
         };
         FocusPanel.Children.Add(chip);
-        if (!expanded || focus == null || focusFor != s.FocusRange) return;
+        if (!expanded || focus == null || focusFor != focusRange) return;
         foreach (var (task, time) in focus.Take(5))
         {
             var row = new DockPanel { Margin = new(2, 4, 2, 0), Opacity = 0.75 };

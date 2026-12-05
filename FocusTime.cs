@@ -7,19 +7,22 @@ namespace Glance;
 /// Focus time from TickTick's focus records (pomodoros and stopwatch), added up per task. No UI.
 public static class FocusTime
 {
-    public static readonly string[] Ranges = ["Today", "Week", "Month"];
+    public static readonly string[] Ranges = ["Today", "Week", "LastWeek"];
 
     public static string NextRange(string r) => Ranges[(Array.IndexOf(Ranges, r) + 1) % Ranges.Length];
 
-    /// Where the range starts: midnight, Monday, or the 1st. TickTick takes at most a month per call, so Month fits.
+    /// Where the range starts: midnight, this Monday, or last Monday. Weeks start on Monday (TickTick's MCP doesn't say its own setting).
     public static DateTime Start(string range, DateTime now) => range switch
     {
         "Week" => now.Date.AddDays(-(((int)now.DayOfWeek + 6) % 7)),
-        "Month" => new DateTime(now.Year, now.Month, 1),
+        "LastWeek" => Start("Week", now).AddDays(-7),
         _ => now.Date,
     };
 
-    public static string Label(string range) => range switch { "Week" => "this week", "Month" => "this month", _ => "today" };
+    /// Where it ends: now, or this Monday for last week.
+    public static DateTime End(string range, DateTime now) => range == "LastWeek" ? Start("Week", now) : now;
+
+    public static string Label(string range) => range switch { "Week" => "this week", "LastWeek" => "last week", _ => "today" };
 
     /// Time per task, most first. A record's focused time (its duration, which leaves out pauses) is shared between
     /// the tasks it switched between, in proportion to how long each ran.

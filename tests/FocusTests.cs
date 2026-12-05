@@ -33,13 +33,14 @@ public class FocusTests
     }
 
     [Fact]
-    public void Ranges_start_at_midnight_monday_and_the_first()
+    public void Ranges_start_at_midnight_this_monday_and_last_monday()
     {
         var wed = new DateTime(2026, 11, 25, 14, 17, 0);
         Assert.Equal(new DateTime(2026, 11, 25), FocusTime.Start("Today", wed));
         Assert.Equal(new DateTime(2026, 11, 23), FocusTime.Start("Week", wed));
         Assert.Equal(new DateTime(2026, 11, 23), FocusTime.Start("Week", new DateTime(2026, 11, 29, 23, 0, 0)));   // Sunday is still that week
-        Assert.Equal(new DateTime(2026, 11, 1), FocusTime.Start("Month", wed));
-        Assert.Equal("Today", FocusTime.NextRange("Month"));
+        Assert.Equal(new DateTime(2026, 11, 16), FocusTime.Start("LastWeek", wed));
+        Assert.Equal(new DateTime(2026, 11, 23), FocusTime.End("LastWeek", wed));
+        Assert.Equal("Today", FocusTime.NextRange("LastWeek"));
     }
 }

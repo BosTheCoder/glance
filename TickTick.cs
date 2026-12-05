@@ -187,11 +187,10 @@ public class TickTick
     }
 
     /// Every focus record from [from] to now: pomodoros (type 0) and stopwatch (type 1). At most a month back.
-    public async Task<List<JsonNode?>> Focuses(DateTime from)
+    public async Task<List<JsonNode?>> Focuses(DateTime from, DateTime to)
     {
-        var now = DateTimeOffset.Now;
         var both = await Task.WhenAll(new[] { 0, 1 }.Select(type =>
-            Call("get_focuses_by_time", new { from_time = new DateTimeOffset(from).ToString("o"), to_time = now.ToString("o"), type })));
+            Call("get_focuses_by_time", new { from_time = new DateTimeOffset(from).ToString("o"), to_time = new DateTimeOffset(to).ToString("o"), type })));
         return both.SelectMany(r => (r as JsonArray)?.ToList() ?? new()).ToList();
     }
 

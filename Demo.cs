@@ -40,7 +40,7 @@ static class Demo
 
     public static List<(string Task, TimeSpan Time)> Focus(string range)
     {
-        var k = range switch { "Week" => 4.5, "Month" => 17, _ => 1 };
+        var k = range switch { "Week" => 4.5, "LastWeek" => 5, _ => 1 };
         return new() { ("Deep work", TimeSpan.FromMinutes(110 * k)), ("Coding practice", TimeSpan.FromMinutes(50 * k)), ("Reading", TimeSpan.FromMinutes(25 * k)) };
     }
 }

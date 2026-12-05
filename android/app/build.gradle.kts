@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.bosthecoder.glance"
         minSdk = 26
         targetSdk = 35
-        versionCode = 39
-        versionName = "1.31.4"
+        versionCode = 40
+        versionName = "1.31.5"
     }
 
     signingConfigs {
