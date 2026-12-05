@@ -178,7 +178,8 @@ public class TickTick
         var resp = JsonNode.Parse(text)!;
         var res = resp["result"];
         if (resp["error"] is { } err) throw new Exception($"{tool}: {err["message"] ?? err}");
-        var first = (string?)res?["content"]?[0]?["text"];
+        // An empty result can come back as "content": [], and JsonArray[0] throws on that.
+        var first = res?["content"] is JsonArray { Count: > 0 } c ? (string?)c[0]?["text"] : null;
         if ((bool?)res?["isError"] == true) throw new Exception($"{tool}: {first}");
         var sc = res?["structuredContent"];
         if (sc is JsonObject o) return o.TryGetPropertyValue("result", out var inner) ? inner : o;
