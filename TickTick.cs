@@ -17,7 +17,7 @@ public class TickTick
 {
     const string Mcp = "https://mcp.ticktick.com/";
     const string Auth = "https://ticktick.com/oauth/authorize", TokenUrl = "https://api.ticktick.com/oauth/token",
-        Register = "https://api.ticktick.com/oauth/register", Scope = "tasks:read";
+        Register = "https://api.ticktick.com/oauth/register", Scope = "tasks:read tasks:write"; // MCP refuses every tool, even reads, without tasks:write
     static readonly string TokenPath = System.IO.Path.Combine(AppContext.BaseDirectory, "glance-ticktick.dat");
 
     readonly HttpClient http = new() { Timeout = TimeSpan.FromSeconds(60) };
