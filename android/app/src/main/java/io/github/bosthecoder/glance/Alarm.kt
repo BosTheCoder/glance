@@ -75,6 +75,15 @@ data class Alarm(val id: String, val level: String, val title: String, val body:
 
         const val CHROME = "com.android.chrome"
 
+        // A UK number (020 3808 9016, 07700 900123, +44 20 3808 9016), the same rule as the Concierge app's markdown.js.
+        private val PHONE = Regex("""(?<![\w+/.:=-])((?:\+44 ?(?:\(0\) ?)?|0)\d{2,4}(?:[ -]?\d{3,4}){1,2})(?![\w-])""")
+
+        /** The first UK phone number in [text], as written and as a tel: number to dial, or null. */
+        fun phone(text: String): Pair<String, String>? = PHONE.findAll(text).firstNotNullOfOrNull { m ->
+            val n = m.value.filter(Char::isDigit).replaceFirst(Regex("^440"), "44")
+            if (Regex("^(0\\d{9,10}|44\\d{9,10})$").matches(n)) m.value to (if (n[0] == '0') n else "+$n") else null
+        }
+
         /** [seen] plus [id], keeping the last [keep]; null if it was already there: it has fired before. */
         fun remember(seen: List<String>, id: String, keep: Int = 100): List<String>? = if (id in seen) null else (seen + id).takeLast(keep)
     }
@@ -149,6 +158,8 @@ object Alarms {
             .setSmallIcon(R.drawable.ic_alarm).setColor(VIOLET).setSubText(a.from.ifEmpty { null }).setLargeIcon(badge(ctx))
             .setContentTitle(a.title).setContentText(a.body).setStyle(NotificationCompat.BigTextStyle().bigText(a.body))
             .setAutoCancel(true)
+        Alarm.phone("${a.title}\n${a.body}")?.let { (shown, tel) -> n.addAction(0, "Call $shown", PendingIntent.getActivity(ctx, a.id.hashCode() + 1,
+            Intent(Intent.ACTION_DIAL, "tel:$tel".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE)) }
         if (a.open.isNotEmpty()) n.setContentIntent(PendingIntent.getActivity(ctx, a.id.hashCode(),
             view(ctx, a.open), PendingIntent.FLAG_IMMUTABLE))
         if (a.level != "needs") {
@@ -292,6 +303,9 @@ class AlarmScreen : Activity() {
                 answer(i.id())
             }) }
             fun dismiss() = addView(button(i.getStringExtra("dismiss").orEmpty().ifEmpty { "Dismiss" }, 0x33FFFFFF, 60) { answer(i.id()) })
+            Alarm.phone("${i.getStringExtra("title")}\n${i.getStringExtra("body")}")?.let { (shown, tel) -> addView(button("📞  Call $shown", 0xFF1E8E3E.toInt(), 72) {
+                runCatching { startActivity(Intent(Intent.ACTION_DIAL, "tel:$tel".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }) }
             if (buttons.isEmpty()) { openButton(strong, 72); dismiss() }
             else { own(buttons[0], strong, 72); dismiss(); buttons.drop(1).forEach { own(it, 0x33FFFFFF, 60) }; openButton(0x33FFFFFF, 60) }
         })

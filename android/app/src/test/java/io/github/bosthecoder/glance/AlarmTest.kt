@@ -56,4 +56,13 @@ class AlarmTest {
     }
 
     @Test fun alarmTopicIsTheContract() = assertEquals("glance-b961b409ea7e67871153", Sync.alarmTopic("Someone@Example.com"))
+
+    // Fails if a reminder with a number on it shows no Call button, or an order number, tracking code or URL gets one.
+    @Test fun findsTheNumberToCall() {
+        assertEquals("020 3808 9016" to "02038089016", Alarm.phone("Call ASICS Canary Wharf: 020 3808 9016. Ask for UK 9.5"))
+        assertEquals("+44 20 4571 9413" to "+442045719413", Alarm.phone("Oxford St\n+44 20 4571 9413"))
+        assertEquals("07700 900123" to "07700900123", Alarm.phone("mobile 07700 900123."))
+        for (t in listOf("Order ASCGB37387165", "ref 59989870", "2026-12-09 10:00", "JJD0002234221551335", "1203A537-200", "https://x.co/?q=02038089016"))
+            assertNull(t, Alarm.phone(t))
+    }
 }

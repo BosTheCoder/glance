@@ -134,6 +134,8 @@ Any of your apps can raise an alarm on the phone and on Windows through Glance. 
 
    `buttons` is optional: up to 3 labels of up to 40 characters, shown on the page with the first one biggest. Pressing one POSTs `{"button": "<label>"}` as JSON to the URL the alarm was fetched from, and the page closes once that answers 2xx; otherwise it stays up and says why (the response's `error`, if it has one). `dismiss` renames Dismiss ("Not yet"), which answers nothing. An alarm with the same `replaces` as one still up takes its place, so a repeating reminder is one page.
 
+   **Call.** If the title or body has a UK phone number in it (020 3808 9016, 07700 900123, +44 …), the page gets a green **📞 Call …** button at the top and the notification a **Call …** action. Either opens the phone app with the number in, one tap from ringing. The page stays up so you can press Done after the call.
+
    `from` is optional: the app's name (up to 24 characters). It shows in the notification's header and on the page ("⚠ URGENT · CONCIERGE"). Every alarm from another app gets a chat-bubble icon and a violet tint, so it never looks like one of Glance's own calendar alerts.
 2. Posts that URL, and nothing else, as the message body to `https://ntfy.sh/<topic>`, where
    `<topic> = "glance-" + sha256_hex("glance-alarm:" + account.lower())[:20]` (the first 20 hex characters), for each Google account whose calendars Glance shows. For `someone@example.com` that's `glance-b961b409ea7e67871153`.
