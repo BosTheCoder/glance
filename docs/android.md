@@ -152,6 +152,18 @@ Glance ignores (and logs) a URL that isn't https on a host ending `.ts.net`. If 
 
 **Pause** mutes `needs` and `urgent`, never `critical`. **Open** or **Dismiss** on one device closes the page on the other: Glance sends `alarm:<id>` on the account's sync topic, the same relay as [On both devices](#on-both-devices).
 
+## Sign-in screen
+
+Another app can ask you to sign in to a site through Glance, so your password manager offers that site's login. On a web page of your own it can't: Bitwarden goes by the page's address, not the site you're signing in to. Glance's boxes tell Android which site they belong to, as a browser's do.
+
+The other app links to `glance-signin://<host>/<path>/signin?msg=<id>`. Glance checks that `<host>` ends in `.ts.net` **and** resolves only to Tailscale addresses (100.64.0.0/10 or fd7a:115c:a1e0::/48), so a web page can't use the link to ask for your passwords. Then, over https on that same address:
+
+- `GET` returns `{"site": "www.example.com", "hosts": [...], "step": "password" | "code", "text": "why", "problem": ""}`.
+- `POST {"msg": <id>, "typed": {"username", "password"} | {"code"}}` returns `{"done": true}`, `{"next": <id>}` for another step, or `{"problem": "what went wrong"}`.
+- Any other status can carry `{"error": "words to show"}`.
+
+What you type goes only to that address. It isn't saved or logged, and the screen can't be screenshotted.
+
 ## Travel times
 
 Any timed event whose title starts with "Travel" gets the next public transport options from TfL. The rules for where a trip starts and ends are the same as on Windows, in [docs/travel.md](travel.md).
@@ -214,6 +226,7 @@ The release build is shrunk with R8 (`isMinifyEnabled` and `isShrinkResources`),
 | `main/.../Ambient.kt` | The full-screen page (`AmbientView`), shown by `AmbientScreen` (Settings → Full screen) and `AmbientDream` (the system screen saver) |
 | `main/.../StartScreen.kt` | The full-screen page for starts, reminders (blue) and tapped upcoming events: `showWhenLocked` and `turnScreenOn`, opened by the start notification's full-screen intent when locked, or straight from the service when the phone is in use |
 | `main/.../Alarm.kt` | Alarms from other apps: the contract's checks (`Alarm`: tailnet host, parse, seen ids), the always-on listener and notifications (`Alarms`), and the red page (`AlarmScreen`) |
+| `main/.../Signin.kt` | The sign-in screen for other apps: the link and address checks (`Signin`), the page (`SigninScreen`) and boxes that name their site (`SiteField`) |
 | `main/.../Actions.kt` | Revert of old moves and skips against the calendar provider, and the action history (`history.json`) |
 | `main/.../HistoryActivity.kt` | The Action history screen with Revert |
 | `main/.../MainActivity.kt` | Setup screen (edge to edge): permissions, calendar picker, settings, Start/Stop |
@@ -221,6 +234,7 @@ The release build is shrunk with R8 (`isMinifyEnabled` and `isShrinkResources`),
 | `main/.../BootReceiver.kt` | Restarts the service after a reboot if "start on boot" is on |
 | `main/res/` | Bell and notification vectors, adaptive launcher icon (foreground cut from `assets/source.png`, background `#0B1030`) |
 | `test/.../AlarmTest.kt` | The tailnet-only check, alarm parsing, fire-once ids and the alarm topic |
+| `test/.../SigninTest.kt` | Which links open the sign-in screen, and which addresses may get what's typed |
 | `test/.../AlertsTest.kt` | JVM tests for now/next, Up next, the side strip's rows, the dock decision, the heads-up window and banner, alert de-duplication and the release-tag compare |
 
 ## Notes

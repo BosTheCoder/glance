@@ -47,6 +47,18 @@
 
         <activity android:name=".HistoryActivity" android:exported="false" />
 
+        <!-- Opened by a link on another app's sign-in card (Signin.kt), which checks the link is on the tailnet. -->
+        <activity android:name=".SigninScreen" android:exported="true" android:launchMode="singleTask" android:taskAffinity=""
+            android:excludeFromRecents="true" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|uiMode"
+            android:windowSoftInputMode="adjustResize|stateVisible">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="glance-signin" />
+            </intent-filter>
+        </activity>
+
         <!-- Full screen Glance: from the app, and as Android's screen saver (Ambient.kt) -->
         <activity android:name=".AmbientScreen" android:exported="false" android:excludeFromRecents="true" />
         <service android:name=".AmbientDream" android:exported="true" android:label="Glance"
